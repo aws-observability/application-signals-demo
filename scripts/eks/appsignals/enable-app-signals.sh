@@ -37,15 +37,28 @@ check_if_step_failed_and_exit "There was an error enabling the OIDC, exiting"
 
 # Create Service Account with the proper IAM permissions
 echo "Creating ServiceAccount"
-eksctl create iamserviceaccount \
-      --name cloudwatch-agent \
-      --namespace amazon-cloudwatch \
-      --cluster ${CLUSTER_NAME} \
-      --region ${REGION} \
-      --attach-policy-arn arn:aws:iam::aws:policy/AWSXrayWriteOnlyAccess \
-      --attach-policy-arn arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy \
-      --approve \
-      --override-existing-serviceaccounts
+# If CW_AGENT_ROLE_ARN is set, attach that pre-provisioned IAM role to the service
+# account instead of having eksctl create a new role with the managed policies below.
+if [ -n "${CW_AGENT_ROLE_ARN}" ]; then
+  eksctl create iamserviceaccount \
+        --name cloudwatch-agent \
+        --namespace amazon-cloudwatch \
+        --cluster ${CLUSTER_NAME} \
+        --region ${REGION} \
+        --attach-role-arn "${CW_AGENT_ROLE_ARN}" \
+        --approve \
+        --override-existing-serviceaccounts
+else
+  eksctl create iamserviceaccount \
+        --name cloudwatch-agent \
+        --namespace amazon-cloudwatch \
+        --cluster ${CLUSTER_NAME} \
+        --region ${REGION} \
+        --attach-policy-arn arn:aws:iam::aws:policy/AWSXrayWriteOnlyAccess \
+        --attach-policy-arn arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy \
+        --approve \
+        --override-existing-serviceaccounts
+fi
 check_if_step_failed_and_exit "There was an error creating the ServiceAccount, exiting"
 
 
