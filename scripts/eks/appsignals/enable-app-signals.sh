@@ -40,6 +40,7 @@ echo "Creating ServiceAccount"
 # If CW_AGENT_ROLE_ARN is set, attach that pre-provisioned IAM role to the service
 # account instead of having eksctl create a new role with the managed policies below.
 if [ -n "${CW_AGENT_ROLE_ARN}" ]; then
+  echo "Using pre-provisioned IAM role for the CloudWatch agent service account: ${CW_AGENT_ROLE_ARN}"
   eksctl create iamserviceaccount \
         --name cloudwatch-agent \
         --namespace amazon-cloudwatch \
@@ -49,6 +50,7 @@ if [ -n "${CW_AGENT_ROLE_ARN}" ]; then
         --approve \
         --override-existing-serviceaccounts
 else
+  echo "CW_AGENT_ROLE_ARN not set; eksctl will create an IAM role for the CloudWatch agent service account"
   eksctl create iamserviceaccount \
         --name cloudwatch-agent \
         --namespace amazon-cloudwatch \
