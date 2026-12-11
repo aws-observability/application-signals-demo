@@ -37,16 +37,43 @@ check_if_step_failed_and_exit "There was an error enabling the OIDC, exiting"
 
 # Create Service Account with the proper IAM permissions
 echo "Creating ServiceAccount"
-eksctl create iamserviceaccount \
-      --name cloudwatch-agent \
-      --namespace amazon-cloudwatch \
-      --cluster ${CLUSTER_NAME} \
-      --region ${REGION} \
-      --attach-policy-arn arn:aws:iam::aws:policy/AWSXrayWriteOnlyAccess \
-      --attach-policy-arn arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy \
-      --approve \
-      --override-existing-serviceaccounts
+# If CW_AGENT_ROLE_ARN is set, attach that pre-provisioned IAM role to the service
+# account instead of having eksctl create a new role with the managed policies below.
+if [ -n "${CW_AGENT_ROLE_ARN}" ]; then
+  echo "Using pre-provisioned IAM role for the CloudWatch agent service account: ${CW_AGENT_ROLE_ARN}"
+  eksctl create iamserviceaccount \
+        --name cloudwatch-agent \
+        --namespace amazon-cloudwatch \
+        --cluster ${CLUSTER_NAME} \
+        --region ${REGION} \
+        --attach-role-arn "${CW_AGENT_ROLE_ARN}" \
+        --approve \
+        --override-existing-serviceaccounts
+else
+  echo "CW_AGENT_ROLE_ARN not set; eksctl will create an IAM role for the CloudWatch agent service account"
+  eksctl create iamserviceaccount \
+        --name cloudwatch-agent \
+        --namespace amazon-cloudwatch \
+        --cluster ${CLUSTER_NAME} \
+        --region ${REGION} \
+        --attach-policy-arn arn:aws:iam::aws:policy/AWSXrayWriteOnlyAccess \
+        --attach-policy-arn arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy \
+        --approve \
+        --override-existing-serviceaccounts
+fi
 check_if_step_failed_and_exit "There was an error creating the ServiceAccount, exiting"
+
+# eksctl skips a service account that already has an eksctl-managed stack (e.g. from an
+# earlier run without CW_AGENT_ROLE_ARN), so verify the requested role is actually attached.
+if [ -n "${CW_AGENT_ROLE_ARN}" ]; then
+  sa_role_arn=$(kubectl get serviceaccount cloudwatch-agent -n amazon-cloudwatch -o jsonpath='{.metadata.annotations.eks\.amazonaws\.com/role-arn}')
+  if [ "${sa_role_arn}" != "${CW_AGENT_ROLE_ARN}" ]; then
+    echo "ServiceAccount amazon-cloudwatch/cloudwatch-agent is annotated with role '${sa_role_arn}', not CW_AGENT_ROLE_ARN '${CW_AGENT_ROLE_ARN}'."
+    echo "Delete the existing service account and its eksctl CloudFormation stack first, then re-run this script:"
+    echo "  eksctl delete iamserviceaccount --name cloudwatch-agent --namespace amazon-cloudwatch --cluster ${CLUSTER_NAME} --region ${REGION}"
+    exit 1
+  fi
+fi
 
 
 # Install amazon-cloudwatch-observability addon.
