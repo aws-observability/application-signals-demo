@@ -63,6 +63,18 @@ else
 fi
 check_if_step_failed_and_exit "There was an error creating the ServiceAccount, exiting"
 
+# eksctl skips a service account that already has an eksctl-managed stack (e.g. from an
+# earlier run without CW_AGENT_ROLE_ARN), so verify the requested role is actually attached.
+if [ -n "${CW_AGENT_ROLE_ARN}" ]; then
+  sa_role_arn=$(kubectl get serviceaccount cloudwatch-agent -n amazon-cloudwatch -o jsonpath='{.metadata.annotations.eks\.amazonaws\.com/role-arn}')
+  if [ "${sa_role_arn}" != "${CW_AGENT_ROLE_ARN}" ]; then
+    echo "ServiceAccount amazon-cloudwatch/cloudwatch-agent is annotated with role '${sa_role_arn}', not CW_AGENT_ROLE_ARN '${CW_AGENT_ROLE_ARN}'."
+    echo "Delete the existing service account and its eksctl CloudFormation stack first, then re-run this script:"
+    echo "  eksctl delete iamserviceaccount --name cloudwatch-agent --namespace amazon-cloudwatch --cluster ${CLUSTER_NAME} --region ${REGION}"
+    exit 1
+  fi
+fi
+
 
 # Install amazon-cloudwatch-observability addon.
 # If HELM_CHART_REF is set, install from the helm chart source instead of the EKS add-on.
