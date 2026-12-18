@@ -50,16 +50,31 @@ check_if_step_failed_and_exit "There was an error enabling the OIDC, exiting"
 
 # Create Service Account with the proper IAM permissions
 echo "Creating ServiceAccount"
-eksctl create iamserviceaccount \
-      --name appsignals-collector \
-      --namespace ${NAMESPACE} \
-      --cluster ${CLUSTER_NAME} \
-      --region ${REGION} \
-      --attach-policy-arn arn:aws:iam::aws:policy/AWSXrayWriteOnlyAccess \
-      --attach-policy-arn arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy \
-      --attach-policy-arn arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy \
-      --approve \
-      --override-existing-serviceaccounts
+# If OTEL_COLLECTOR_ROLE_ARN is set, attach that pre-provisioned IAM role to the service account
+# instead of having eksctl create a new role with the managed policies below.
+if [ -n "${OTEL_COLLECTOR_ROLE_ARN}" ]; then
+  echo "Using pre-provisioned IAM role for the appsignals-collector service account: ${OTEL_COLLECTOR_ROLE_ARN}"
+  eksctl create iamserviceaccount \
+        --name appsignals-collector \
+        --namespace ${NAMESPACE} \
+        --cluster ${CLUSTER_NAME} \
+        --region ${REGION} \
+        --attach-role-arn "${OTEL_COLLECTOR_ROLE_ARN}" \
+        --approve \
+        --override-existing-serviceaccounts
+else
+  echo "OTEL_COLLECTOR_ROLE_ARN not set; eksctl will create an IAM role for the appsignals-collector service account"
+  eksctl create iamserviceaccount \
+        --name appsignals-collector \
+        --namespace ${NAMESPACE} \
+        --cluster ${CLUSTER_NAME} \
+        --region ${REGION} \
+        --attach-policy-arn arn:aws:iam::aws:policy/AWSXrayWriteOnlyAccess \
+        --attach-policy-arn arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy \
+        --attach-policy-arn arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy \
+        --approve \
+        --override-existing-serviceaccounts
+fi
 check_if_step_failed_and_exit "There was an error creating the ServiceAccount, exiting"
 
 
